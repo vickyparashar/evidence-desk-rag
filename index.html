@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Evidence Desk — RAG Demo</title>
+<style>
+:root{color-scheme:dark;--bg:#10161a;--card:#152024;--line:#2d4248;--text:#f0fbf8;--muted:#a0bcb9;--mint:#a9f1d2}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top right,#1a3736,transparent 55%),var(--bg);color:var(--text);font:16px/1.6 system-ui,sans-serif;min-height:100vh}
+main{max-width:950px;padding:3rem 1.2rem;margin:auto}.tag,.mode{font-size:.72rem;font-weight:750;letter-spacing:.13em;text-transform:uppercase;color:var(--mint)}
+h1{font-size:clamp(2.5rem,9vw,5.6rem);line-height:1.04;letter-spacing:-.07em;margin:.35rem 0 1rem}h2{margin:.35rem 0 .55rem}p{margin:.5rem 0;color:var(--muted)}header{margin-bottom:2rem}.layout{display:grid;grid-template-columns:1fr 17rem;gap:1.1rem}
+.section{background:var(--card);border:1px solid var(--line);border-radius:1rem;padding:1.2rem}.section+.section{margin-top:1rem}
+form{display:flex;gap:.5rem;margin:.6rem 0 1rem}input,button{font:inherit;border-radius:.55rem}input{width:100%;min-width:0;padding:.65rem;background:#0c1519;color:var(--text);border:1px solid var(--line)}
+button{cursor:pointer;border:1px solid var(--line);padding:.55rem .8rem;background:transparent;color:var(--mint)}button.primary{background:var(--mint);color:#132723;font-weight:800}button:disabled{opacity:.6}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--mint);outline-offset:3px}.examples{display:flex;gap:.4rem;flex-wrap:wrap}.examples button{font-size:.8rem}
+#answer{font-size:1.1rem;color:var(--text);white-space:pre-wrap}details{padding:.55rem 0;border-top:1px solid var(--line)}summary{cursor:pointer;overflow-wrap:anywhere}aside .section{font-size:.94rem}.meta{font-size:.8rem}footer{color:var(--muted);margin-top:2rem;font-size:.8rem}
+@media(max-width:690px){.layout{grid-template-columns:1fr}main{padding-top:1.5rem}}
+</style>
+<body>
+<main>
+<header><span class="tag">Portfolio experiment / 01</span><h1>Evidence Desk</h1><p>Ask a question about a fictional cloud operations handbook. Every answer points back to its evidence.</p></header>
+<div class="layout">
+<div>
+<section class="section">
+<strong>Ask the handbook</strong>
+<form id="ask"><input id="question" aria-label="Question" maxlength="400" required placeholder="How long are production backups retained?"><button class="primary" type="submit">Ask</button></form>
+<div class="examples">
+<button type="button" data-example="What is the backup retention?">Backup retention</button>
+<button type="button" data-example="What are the canary promotion criteria?">Canary promotion</button>
+<button type="button" data-example="Who won the cricket world cup?">Out-of-scope test</button>
+</div>
+</section>
+<section class="section" aria-live="polite" aria-busy="false" id="result">
+<div class="mode" id="mode">Ready</div><h2>Answer</h2><p id="answer">Ask a question to see the answer and retrieved source passages.</p><div id="sources"></div>
+</section>
+</div>
+<aside>
+<section class="section"><div class="tag">Inside the pipeline</div><p>01 • Rank handbook sections with BM25</p><p>02 • Check query coverage</p><p>03 • Quote evidence or abstain</p></section>
+<section class="section"><div class="tag">Local by default</div><p>No API key, dependency install, or external requests. An optional local model can synthesize a cited answer.</p></section>
+</aside>
+</div>
+<footer>Fictional Northstar Cloud handbook • Python reference implementation</footer>
+</main>
+<script>
+const form=document.querySelector('#ask'), question=document.querySelector('#question'), mode=document.querySelector('#mode'), result=document.querySelector('#result'), output=document.querySelector('#answer'), sources=document.querySelector('#sources'), submit=form.querySelector('button');
+document.querySelectorAll('[data-example]').forEach(button=>button.addEventListener('click',()=>{if(submit.disabled)return;question.value=button.dataset.example;form.requestSubmit();}));
+form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(submit.disabled)return;
+  submit.disabled=true;result.setAttribute('aria-busy','true');mode.textContent='Retrieving';output.textContent='Looking up evidence…';sources.replaceChildren();
+  try{
+    const response=await fetch('/api/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:question.value})});
+    const data=await response.json();
+    if(!response.ok)throw Error(data.error || 'The request failed.');
+    mode.textContent={extractive:'Extractive answer',abstained:'Insufficient evidence',ollama:'Local model answer'}[data.mode] || 'Result';
+    output.textContent=data.answer;
+    for(const source of data.sources){
+      const card=document.createElement('details'), label=document.createElement('summary'), passage=document.createElement('p');
+      label.textContent=source.id+' · '+source.title+' ('+source.file+')';passage.textContent=source.text;
+      card.append(label,passage);sources.append(card);
+    }
+  }catch(error){mode.textContent='Error';output.textContent=error.message;}
+  finally{submit.disabled=false;result.setAttribute('aria-busy','false');}
+});
+</script>
+</body>
+</html>
